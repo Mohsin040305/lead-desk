@@ -45,22 +45,27 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
     }
     const leadTeam = TEAMS.includes(team) ? team : 'sales';
 
-    await mailer.send({
-      to: email,
-      subject: 'Thanks for your enquiry',
-      body: `Hi ${name.trim()}, thanks for getting in touch. Our ${leadTeam} team will reply shortly.`,
-    });
-
     const result = db
-      .prepare('INSERT INTO leads (name, email, phone, message, team, submission_id) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(name.trim(), email.trim(), phone ?? null, message.trim(), leadTeam, submission_id ?? null);
+      .prepare(
+        `INSERT INTO leads (name, email, phone, message, team, submission_id) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(submission_id) DO NOTHING`,
+      )
+      .run(name.trim(), email.trim(), phone ?? null, message.trim(), leadTeam, submission_id || null);
 
-    /*if (clock().toDateString() !== counterDay) {
-      counterDay = clock().toDateString();
-      leadsToday = 0;
+    if (result.changes === 0) {
+      const existing = db.prepare('SELECT id FROM leads WHERE submission_id = ?').get(submission_id);
+      return res.status(200).json({ id: existing.id });
     }
-    leadsToday += 1;*/
 
+    try {
+      await mailer.send({
+        to: email,
+        subject: 'Thanks for your enquiry',
+        body: `Hi ${name.trim()}, thanks for getting in touch. Our ${leadTeam} team will reply shortly.`,
+      });
+    } catch (err) {
+      console.error('Thank-you email failed', err);
+    }
 
     res.status(201).json({ id: Number(result.lastInsertRowid) });
   });
@@ -76,18 +81,18 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
   });
 
   app.get('/api/leads', requireUser, (req, res) => {
-  const scope = leadScope(req.user);
-  const leads = db
-    .prepare(
-      `SELECT leads.*,
+    const scope = leadScope(req.user);
+    const leads = db
+      .prepare(
+        `SELECT leads.*,
          (SELECT name FROM users WHERE users.id = leads.owner_id) AS owner_name,
          (SELECT COUNT(*) FROM notes WHERE notes.lead_id = leads.id) AS notes_count
        FROM leads WHERE ${scope.where} ORDER BY created_at DESC`,
-    )
-    .all(...scope.params);
+      )
+      .all(...scope.params);
 
-  res.json(leads);
-});
+    res.json(leads);
+  });
 
   app.get('/api/leads/:id', requireUser, (req, res) => {
     //const lead = db.prepare('SELECT * FROM leads WHERE id = ?').get(Number(req.params.id));
