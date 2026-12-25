@@ -72,7 +72,7 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
 
   app.get('/api/leads', requireUser, (req, res) => {
     const scope = leadScope(req.user);
-    const leads = db
+    /*const leads = db
       .prepare(`SELECT * FROM leads WHERE ${scope.where} ORDER BY created_at DESC`)
       .all(...scope.params);
 
@@ -82,7 +82,17 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
       return { ...lead, owner_name: owner?.name ?? null, notes_count: count };
     });
 
-    res.json(rows);
+    res.json(rows);*/
+    const leads = db
+      .prepare(
+        `SELECT leads.*,
+       (SELECT name FROM users WHERE users.id = leads.owner_id) AS owner_name,
+       (SELECT COUNT(*) FROM notes WHERE notes.lead_id = leads.id) AS notes_count
+     FROM leads WHERE ${scope.where} ORDER BY created_at DESC`,
+      )
+      .all(...scope.params);
+
+    res.json(leads);
   });
 
   app.get('/api/leads/:id', requireUser, (req, res) => {
