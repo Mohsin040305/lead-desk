@@ -1,1 +1,1 @@
-https://claude.ai/share/2b050cbc-53b1-4e16-a2ff-3c270c92cd20git 
+https://claude.ai/share/2b050cbc-53b1-4e16-a2ff-3c270c92cd20
